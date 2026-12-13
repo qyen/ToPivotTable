@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
 using System.Linq.Expressions;
@@ -27,6 +28,14 @@ namespace qyen.Pivot {
         /// Column listing Order
         /// </summary>
         public PivotOrder Order { get; set; } = PivotOrder.Ascending;
+        private IEqualityComparer keyEqualityComparer = EqualityComparer<object>.Default;
+        /// <summary>
+        /// Equality comparer for grouped query keys. It must match the database collation.
+        /// </summary>
+        public IEqualityComparer KeyEqualityComparer {
+            get => keyEqualityComparer;
+            set => keyEqualityComparer = value ?? throw new ArgumentNullException(nameof(value));
+        }
         /// <summary>
         /// 
         /// </summary>
@@ -37,7 +46,19 @@ namespace qyen.Pivot {
             this.PropertyName = PropertyName;
             ValueGetter = valueGetter;
             TitleGetter = titleGetter;
+            HasCustomTitle = titleGetter != null;
+            HasCustomValue = valueGetter != null;
         }
+        public static PivotColumn<T> FromExpression<TKey>(string propertyName, Expression<Func<T, TKey>> valueGetter) {
+            if (valueGetter == null) throw new ArgumentNullException(nameof(valueGetter));
+            var body = Expression.Convert(valueGetter.Body, typeof(object));
+            var expression = Expression.Lambda<Func<T, dynamic>>(body, valueGetter.Parameters);
+            return new PivotColumn<T>(propertyName, valueGetter: expression.Compile()) { ValueExpression = expression };
+        }
+        internal Expression<Func<T, dynamic>> ValueExpression { get; private set; }
+        internal bool HasCustomTitle { get; private set; }
+        internal bool HasCustomValue { get; private set; }
+        internal bool HasBeenUsed { get; set; }
         
         internal List<PivotHeaderCell<T>> Cells { get; } = new List<PivotHeaderCell<T>>();
 
@@ -83,18 +104,25 @@ namespace qyen.Pivot {
             LeadObject = leadObjet;
             Column = column;
         }
+        internal PivotHeaderCell(object key, PivotColumn<T> column, bool grouped) {
+            Key = key;
+            IsGrouped = grouped;
+            Column = column;
+        }
         /// <summary>
         /// cell value
         /// </summary>
-        public string Value => Column.ValueGetter(LeadObject);
+        public string Value => IsGrouped ? Convert.ToString(Key) : Column.ValueGetter(LeadObject);
         /// <summary>
         /// cell display title
         /// </summary>
-        public string Title => Column.TitleGetter(LeadObject);
+        public string Title => IsGrouped ? Convert.ToString(Key) : Column.TitleGetter(LeadObject);
         /// <summary>
         /// T contained in this cell
         /// </summary>
         internal T LeadObject { get; set; }
+        internal object Key { get; private set; }
+        internal bool IsGrouped { get; private set; }
         /// <summary>
         /// Parent cell of Cell-Tree hierarchy
         /// </summary>

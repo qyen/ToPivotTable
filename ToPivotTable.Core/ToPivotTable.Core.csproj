@@ -8,6 +8,7 @@
     <Compile Include="..\ToPivotTable\ListExtension.cs" Link="ListExtension.cs" />
     <Compile Include="..\ToPivotTable\PivotColumn.cs" Link="PivotColumn.cs" />
     <Compile Include="..\ToPivotTable\PivotMeasure.cs" Link="PivotMeasure.cs" />
+    <Compile Include="..\ToPivotTable\PivotQuery.cs" Link="PivotQuery.cs" />
     <Compile Include="..\ToPivotTable\PivotTable.cs" Link="PivotTable.cs" />
   </ItemGroup>
 

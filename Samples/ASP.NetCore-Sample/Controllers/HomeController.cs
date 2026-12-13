@@ -23,7 +23,7 @@ namespace ASP.NetCore_Sample.Controllers {
         }
 
         public ActionResult Index(IndexViewModel model) {
-            model.pivot = SampleDB.Data.ToPivotTable(
+            model.pivot = SampleDB.Data.ToPivotTableInMemory(
                                 PivotColumn<MockData>.Build("country", "gender"),
                                 PivotColumn<MockData>.Build("stock_market"),
                                 PivotMeasure<MockData>.Build("stock")
@@ -31,7 +31,7 @@ namespace ASP.NetCore_Sample.Controllers {
             return View(model);
         }
         public ActionResult Total(IndexViewModel model) {
-            model.pivot = SampleDB.Data.ToPivotTable(
+            model.pivot = SampleDB.Data.ToPivotTableInMemory(
                                 PivotColumn<MockData>.Build("country", "gender"),
                                 PivotColumn<MockData>.Build("stock_market"),
                                 PivotMeasure<MockData>.Build("stock")
@@ -41,7 +41,7 @@ namespace ASP.NetCore_Sample.Controllers {
             return View(model);
         }
         public ActionResult Measure(IndexViewModel model) {
-            model.pivot = SampleDB.Data.ToPivotTable(
+            model.pivot = SampleDB.Data.ToPivotTableInMemory(
                                 PivotColumn<MockData>.Build("country", "gender"),
                                 PivotColumn<MockData>.Build("stock_market"),
                                 new List<PivotMeasure<MockData>>() {
@@ -55,7 +55,7 @@ namespace ASP.NetCore_Sample.Controllers {
         }
         public ActionResult CustomColumn(IndexViewModel model) {
             var DB = SampleDB.Data.Where(mock => mock.Job.StartsWith("A"));
-            model.pivot = DB.ToPivotTable(
+            model.pivot = DB.ToPivotTableInMemory(
                                 new List<PivotColumn<MockData>>() {
                                     new PivotColumn<MockData>("initial",(t)=>t.car.Substring(0,1),(t)=>t.car.Substring(0,1)){
                                         Order=PivotOrder.Descending,
@@ -75,7 +75,7 @@ namespace ASP.NetCore_Sample.Controllers {
 
         public ActionResult FixedHeader(IndexViewModel model) {
             var DB = SampleDB.Data.Where(mock => mock.Job.StartsWith("A"));
-            model.pivot = DB.ToPivotTable(
+            model.pivot = DB.ToPivotTableInMemory(
                                 new List<PivotColumn<MockData>>() {
                                     new PivotColumn<MockData>("initial",(t)=>t.car.Substring(0,1),(t)=>t.car.Substring(0,1)){
                                         Order=PivotOrder.Descending,

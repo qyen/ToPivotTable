@@ -1,6 +1,6 @@
 # ToPivotTable
 
-IEnumerable&lt;T>をPivotTable風に変換するライブラリ。
+IQueryable&lt;T>またはIEnumerable&lt;T>をPivotTable風に変換するライブラリ。
 
 
 ![images/ss1.png](images/ss1.png)
@@ -32,14 +32,68 @@ public class MockData {
 というモデルに対して
 
 ```cs
-    var pivot = SampleDB.Data.ToPivotTable(
+    var pivot = SampleDB.Data.ToPivotTableInMemory(
         PivotColumn<MockData>.Build("country", "gender"), // 行に展開される軸
         PivotColumn<MockData>.Build("stock_market"), // 列に展開される軸
         PivotMeasure<MockData>.Build("stock") // 集計する値
     );
 ```
 
-と `ToPivotTable()` とするだけでピボットが作成できる。
+とするだけでピボットが作成できる。サンプルはメモリ内のデータを使用する。
+
+### データベースで集計する
+
+EFの`IQueryable<T>`には`ToPivotTable()`を使用する。行・列の軸で`GroupBy`し、
+各軸の組み合わせの集計結果を一度に取得する。ヘッダー、小計、合計は取得後に作成する。
+
+```cs
+var pivot = db.Set<MockData>().Where(x => x.stock > 0).ToPivotTable(
+    PivotColumn<MockData>.Build("country", "gender"),
+    PivotColumn<MockData>.Build("stock_market"),
+    new List<PivotMeasure<MockData>> {
+        PivotMeasure<MockData>.Sum("stock"),
+        PivotMeasure<MockData>.Count("件数"),
+        PivotMeasure<MockData>.Average("stock")
+    });
+```
+
+計算式を使う場合は、SQLに変換可能な式を指定する。
+
+```cs
+var rows = new List<PivotColumn<MockData>> {
+    PivotColumn<MockData>.FromExpression("initial", x => x.car.Substring(0, 1))
+};
+var measures = new List<PivotMeasure<MockData>> {
+    PivotMeasure<MockData>.SumExpression("double stock", x => x.stock * 2)
+};
+var pivot = db.Set<MockData>().ToPivotTable(
+    rows, PivotColumn<MockData>.Build("country"), measures);
+```
+
+`AverageExpression`、`MinExpression`、`MaxExpression`も使用できる。
+小計の平均は各グループの合計と件数から計算する。nullableなプロパティを名前で
+指定した場合、nullは従来のメモリ内集計と同じく0として扱う。
+プロパティ名による集計はdecimal、int、short、byte（nullableを含む）に対応する。
+それ以外の型は式を明示し、DBでの変換と精度を確認する。
+
+**注意:**
+
+- `ToPivotTable()`の実行時にクエリが実行されるため、その時点で`DbContext`が必要。
+  集計結果はメモリに保持される。軸の組み合わせが多い場合は結果も大きくなる。
+- `PivotColumn`には作成したヘッダーが保持されるため、ピボットごとに新しい
+  インスタンスを使用する。
+- SQL変換はEFとDBプロバイダーに依存する。変換できない式はプロバイダーの例外になる。
+  たとえばEF Core 3.1のSQLiteではdecimalの`Sum`などに制約がある。
+  クライアント評価を行うEF Core 3.0未満はこの経路では使用できない。
+- `IQueryable`経路は実行時に型を生成するため、Native AOTには対応していない。
+- `Func`によるカスタム値取得・タイトル取得や独自集計はSQL化できないため、
+  `ToPivotTableInMemory()`を使う。これは入力を一度メモリに読み込んでから集計する。
+  従来の`IEnumerable<T>.ToPivotTable()`も引き続き使用できる。
+- グループの等価性はDBの照合順序と一致させる必要がある。既定は.NETの等価比較。
+  異なる照合順序の場合は各`PivotColumn`の`KeyEqualityComparer`をDBと一致する
+  比較子に設定する。一致しない場合はヘッダーや小計が正しくならない。
+  たとえばDBの規則が.NETの`StringComparer.OrdinalIgnoreCase`と一致する場合は
+  `rows[0].KeyEqualityComparer = StringComparer.OrdinalIgnoreCase;`と設定できる。
 
 MVC5を使用している場合はビューの`cshtml`内で
 
@@ -62,7 +116,7 @@ MVC5を使用している場合はビューの`cshtml`内で
 ### 平均や個数など合計以外の集計を行う
 
 ```cs
-model.pivot = SampleDB.Data.ToPivotTable(
+model.pivot = SampleDB.Data.ToPivotTableInMemory(
         PivotColumn<MockData>.Build("country", "gender"),
         PivotColumn<MockData>.Build("stock_market"),
         new List<PivotMeasure<MockData>>() {
@@ -78,7 +132,7 @@ model.pivot = SampleDB.Data.ToPivotTable(
 ### 集計結果を元に値を再計算する集計を行う
 
 ```cs
-model.pivot = SampleDB.Data.ToPivotTable(
+model.pivot = SampleDB.Data.ToPivotTableInMemory(
         PivotColumn<MockData>.Build("country", "gender"),
         PivotColumn<MockData>.Build("stock_market"),
         new List<PivotMeasure<MockData>>() {
@@ -100,7 +154,7 @@ ComplexPivotMeasure を使用するとMeasureの値を元に再計算を行え�
 ### 計算結果を集計軸に使用する
 
 ```cs
-model.pivot = DB.ToPivotTable(
+model.pivot = DB.ToPivotTableInMemory(
         new List<PivotColumn<MockData>>() {
             new PivotColumn<MockData>("initial",(t)=>t.car.Substring(0,1),(t)=>t.car.Substring(0,1)){
                 Order=PivotOrder.Descending,
@@ -132,7 +186,7 @@ public PivotColumn(string PropertyName, Func<T, string> titleGetter = null, Func
 ### 行列を入れ替える
 
 ```cs
-var pivot = SampleDB.Data.ToPivotTable(
+var pivot = SampleDB.Data.ToPivotTableInMemory(
         PivotColumn<MockData>.Build("country", "gender"), // 行に展開される軸
         PivotColumn<MockData>.Build("stock_market"), // 列に展開される軸
         PivotMeasure<MockData>.Build("stock") // 集計する値
@@ -323,31 +377,4 @@ $(function () {
 
 });
 ```
-
-## これから実装したい
-
-現状IEnumerable&lt;T>を集計するために直接クエリを発行している。
-これだと集計をかけるために一度全部メモリに載せなければいけないのは流石にリッチすぎるので、先にPivotColumn/PivotMeasureの定義に従いLinqToEntityなんかで集計してから、整形のためにToPivotを使うような流れにしたい。
-
-```cs
-// parameter : IEnumerable<T> source
-
-var listed = source
-    .GroupBy(t=>new {/*PivotColumnの定義からキーを作る*/})
-    .Select(grp=> new {
-        leadObject = grp.First(),
-        Count_stock = grp.Count(), // Measureの集計をしておく
-        Sum_stock = grp.Sum(t=>t.stock),
-    })
-    .ToList()
-    .Select(obj=>{
-        var res = (T)obj.MemberwiseClone();
-        res./* Measure用の集計値を保存 */
-    });
-```
-
-的な。
-
-その場合Measureの値を保存するためにTに新しいプロパティを追加する必要があるのでそのへんをどうするか。
-Tを継承したクラスを作り出して使うとか?
 
